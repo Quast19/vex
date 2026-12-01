@@ -58,7 +58,7 @@ func (h *Hub) Run(ctx context.Context) {
 				return
 			}
 			if len(h.clients) == 0 {
-				continue 
+				continue
 			}
 
 			payload, err := json.Marshal(ev)
@@ -71,7 +71,6 @@ func (h *Hub) Run(ctx context.Context) {
 				select {
 				case c.send <- payload:
 				default:
-					// Slow consumer: drop client so it never blocks the engine
 					delete(h.clients, c)
 					close(c.send)
 				}
@@ -80,10 +79,9 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 }
 
-// ServeWS upgrades an HTTP connection to WebSocket and streams live market events.
 func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		OriginPatterns: []string{"*"}, // Allow SvelteKit dev server
+		OriginPatterns: []string{"*"},
 	})
 	if err != nil {
 		log.Printf("websocket accept error: %v", err)
@@ -101,14 +99,11 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 		_ = conn.Close(websocket.StatusGoingAway, "shutdown")
 		return
 	}
-
-		select {
-		case h.unregister <- c:
-		default:
-		}
-		_ = conn.Close(websocket.StatusNormalClosure, "")
-	}()
-
+	select {
+	case h.unregister <- c:
+	default:
+	}
+	_ = conn.Close(websocket.StatusNormalClosure, "")
 	for msg := range c.send {
 		writeCtx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 		err := conn.Write(writeCtx, websocket.MessageText, msg)
