@@ -106,10 +106,11 @@ func (p *PostgresPersister) writeBatch(ctx context.Context, batch []engine.Marke
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// 1. Bulk-copy top-of-book market snapshots with engine-stamped Seq
 	_, err = tx.CopyFrom(
 		ctx,
 		pgx.Identifier{"market_events"},
-		[]string{"best_bid_price", "best_bid_qty", "has_bid", "best_ask_price", "best_ask_qty", "has_ask", "trade_count", "payload"},
+		[]string{"seq", "best_bid_price", "best_bid_qty", "has_bid", "best_ask_price", "best_ask_qty", "has_ask", "trade_count", "payload"},
 		pgx.CopyFromSlice(len(batch), func(i int) ([]any, error) {
 			ev := batch[i]
 			raw, err := json.Marshal(ev)
@@ -117,6 +118,7 @@ func (p *PostgresPersister) writeBatch(ctx context.Context, batch []engine.Marke
 				return nil, err
 			}
 			return []any{
+				ev.Seq,
 				ev.BestBidPrice,
 				ev.BestBidQty,
 				ev.HasBid,
@@ -132,19 +134,26 @@ func (p *PostgresPersister) writeBatch(ctx context.Context, batch []engine.Marke
 		return err
 	}
 
-	var trades []book.Trade
+	// 2. Flatten ev.Trades while preserving each trade's parent ev.Seq
+	type tradeRow struct {
+		eventSeq uint64
+		trade    book.Trade
+	}
+	var trades []tradeRow
 	for _, ev := range batch {
-		trades = append(trades, ev.Trades...)
+		for _, t := range ev.Trades {
+			trades = append(trades, tradeRow{eventSeq: ev.Seq, trade: t})
+		}
 	}
 
 	if len(trades) > 0 {
 		_, err = tx.CopyFrom(
 			ctx,
 			pgx.Identifier{"trades"},
-			[]string{"maker_order_id", "taker_order_id", "price", "qty"},
+			[]string{"event_seq", "maker_order_id", "taker_order_id", "price", "qty"},
 			pgx.CopyFromSlice(len(trades), func(i int) ([]any, error) {
-				t := trades[i]
-				return []any{t.MakerOrderID, t.TakerOrderID, t.Price, t.Qty}, nil
+				tr := trades[i]
+				return []any{tr.eventSeq, tr.trade.MakerOrderID, tr.trade.TakerOrderID, tr.trade.Price, tr.trade.Qty}, nil
 			}),
 		)
 		if err != nil {

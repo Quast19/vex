@@ -33,6 +33,7 @@ type Command struct {
 }
 
 type MarketEvent struct {
+	Seq          uint64
 	Trades       []book.Trade
 	BestBidPrice int64
 	BestBidQty   int64
@@ -46,6 +47,7 @@ type Engine struct {
 	ob      *book.OrderBook
 	cmdCh   chan Command
 	eventCh chan MarketEvent
+	seq     uint64
 }
 
 func NewEngine(cmdBufSize, eventBufSize int) *Engine {
@@ -53,6 +55,7 @@ func NewEngine(cmdBufSize, eventBufSize int) *Engine {
 		ob:      book.NewOrderBook(),
 		cmdCh:   make(chan Command, cmdBufSize),
 		eventCh: make(chan MarketEvent, eventBufSize),
+		seq:     0,
 	}
 }
 
@@ -95,7 +98,9 @@ func (e *Engine) handleCommand(cmd Command) {
 func (e *Engine) emitEvent(trades []book.Trade) {
 	bidPrice, bidQty, hasBid := e.ob.BestBid()
 	askPrice, askQty, hasAsk := e.ob.BestAsk()
+	e.seq++
 	ev := MarketEvent{
+		Seq:          e.seq,
 		Trades:       trades,
 		BestBidPrice: bidPrice,
 		BestBidQty:   bidQty,
