@@ -41,7 +41,12 @@ func main() {
 	pingCancel()
 
 	// 3. Start the single-writer matching engine
-	eng := engine.NewEngine(4096, 4096)
+	var lastSeq uint64
+	if err := pool.QueryRow(ctx, `SELECT COALESCE(MAX(seq), 0) FROM market_events`).Scan(&lastSeq); err != nil {
+		log.Fatalf("query max seq: %v", err)
+	}
+
+	eng := engine.NewEngine(4096, 4096, lastSeq)
 	eng.Start(ctx)
 
 	// 4. Non-blocking fan-out: duplicate eng.Events() to both wsEvents and dbEvents
@@ -76,7 +81,7 @@ func main() {
 	}()
 
 	// 6. Wire and start the HTTP order gateway
-	srv := ordergateway.NewServer(eng, hub)
+	srv := ordergateway.NewServer(eng, hub, pool)
 	httpServer := &http.Server{
 		Addr:         ":8080",
 		Handler:      srv.Routes(),

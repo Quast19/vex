@@ -50,12 +50,12 @@ type Engine struct {
 	seq     uint64
 }
 
-func NewEngine(cmdBufSize, eventBufSize int) *Engine {
+func NewEngine(cmdBufSize, eventBufSize int, lastSeq uint64) *Engine {
 	return &Engine{
 		ob:      book.NewOrderBook(),
 		cmdCh:   make(chan Command, cmdBufSize),
 		eventCh: make(chan MarketEvent, eventBufSize),
-		seq:     0,
+		seq:     uint64(lastSeq),
 	}
 }
 

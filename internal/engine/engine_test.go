@@ -12,7 +12,7 @@ func TestEngine_ConcurrentOrdersAndCancels(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	eng := NewEngine(1024, 1024)
+	eng := NewEngine(1024, 1024, 0)
 	eng.Start(ctx)
 
 	const workers = 50
@@ -55,7 +55,7 @@ func TestEngine_ConcurrentOrdersAndCancels(t *testing.T) {
 
 func TestEngine_ShutdownUnblocksCallers(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
-	eng := NewEngine(16, 16)
+	eng := NewEngine(16, 16, 0)
 	eng.Start(ctx)
 
 	cancel()
